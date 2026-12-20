@@ -29,7 +29,7 @@
   - اعضا هر زمان می‌توانند از تماس خارج شوند؛ خروج آخرین عضو یا ماندن تنها میزبان، تماس را پایان می‌دهد.
   - در حین تماس گروهی، صدای کانال باز نادیده گرفته می‌شود تا تماس خصوصی بماند.
 - **پیام متنی گروهی** به همهٔ افراد کانال، با نمایش فرستنده، ساعت، حباب‌های چت و شمارندهٔ پیام‌های خوانده‌نشده.
-- **درباره ما**: دسترسی از صفحهٔ ورود، صفحهٔ اصلی و پروفایل؛ نمایش ایمیل برنامه‌نویس `sarbazvatan1396@gmail.com` با امکان کپی یا ارسال ایمیل.
+- **درباره ما**: دسترسی از صفحهٔ ورود، صفحهٔ اصلی و پروفایل؛ راست‌چین با نام برنامه‌نویس «محمد پارسا طوسی فر» و ایمیل `sarbazvatan1396@gmail.com` با امکان کپی یا ارسال ایمیل.
 - **رابط کاربری مدرن و تیره** با رنگ‌های مینتی، راست‌به‌چپ کامل و آیکون اختصاصی (Adaptive Icon + Monochrome).
 - بدون نیاز به اینترنت، حساب کاربری، یا تنظیم سرور.
 
@@ -112,7 +112,7 @@ app/src/main/res/
 - Group push-to-talk: hold the large button to talk, release to send; half-duplex busy handling, speaking indicators, and an amplitude meter.
 - Selective group calls: the initiator picks exactly who is invited; invitees accept or decline; only accepted members exchange call audio (`K1|G|...`); the host can edit members mid-call or end the call for everyone; members can leave at any time.
 - Group text chat with sender names, timestamps, bubbles, and unread badge.
-- About Us section (from login, main screen, and profile) showing the developer email `sarbazvatan1396@gmail.com` with copy and mailto actions.
+- About Us section (from login, main screen, and profile), right-aligned RTL, showing developer «محمد پارسا طوسی فر» and email `sarbazvatan1396@gmail.com` with copy and mailto actions.
 - Dark teal Compose UI, full RTL layout, custom adaptive + monochrome launcher icon.
 - Min SDK 24, target/compile SDK 35, JDK 17; version 2.2.0 (versionCode 13).
 

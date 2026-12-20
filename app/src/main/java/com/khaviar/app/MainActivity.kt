@@ -54,6 +54,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.ChatBubble
@@ -138,6 +139,7 @@ private val Coral = Color(0xFFFF7C6B)
 private val JoinedGreen = Color(0xFF3BE08F)
 
 const val DEVELOPER_EMAIL = "sarbazvatan1396@gmail.com"
+const val DEVELOPER_NAME = "محمد پارسا طوسی فر"
 const val APP_VERSION = "2.2.0"
 
 class MainActivity : ComponentActivity() {
@@ -2033,118 +2035,157 @@ private fun AboutDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardBg,
-        titleContentColor = TextMain,
-        textContentColor = TextDim,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Accent, AccentDeep))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Mic,
-                        contentDescription = null,
-                        tint = Color(0xFF04211E),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("درباره ما", fontWeight = FontWeight.Bold)
-                    Text(
-                        "خاویار واکی • نسخهٔ $APP_VERSION",
-                        fontSize = 11.sp,
-                        color = TextDim,
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-            }
-        },
-        text = {
-            Column {
-                Text(
-                    "«خاویار واکی» یک بی‌سیم و پیام‌رسان محلی روی وای‌فای است؛ بدون سرور، بدون اینترنت و بدون ثبت‌نام. با آن می‌توانی با اطرافیان روی همین شبکه صحبت کنی، پیام بفرستی و تماس گروهی بسازی و خودت انتخاب کنی چه کسانی در تماس باشند.",
-                    fontSize = 12.5.sp,
-                    color = TextMain,
-                    lineHeight = 20.sp
-                )
-                Spacer(Modifier.height(14.dp))
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF0B2825))
-                        .padding(12.dp)
-                ) {
-                    Text("برنامه‌نویس", fontSize = 10.5.sp, color = TextDim)
-                    Spacer(Modifier.height(2.dp))
-                    Text("ایمیل برنامه‌نویس", fontSize = 13.sp, color = TextMain, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(7.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+    // AlertDialog renders in its own window, so RTL is enforced explicitly here
+    // instead of relying on the surrounding layout direction.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = CardBg,
+            titleContentColor = TextMain,
+            textContentColor = TextDim,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Accent, AccentDeep))),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
-                            Icons.Rounded.Email,
+                            Icons.Rounded.Mic,
                             contentDescription = null,
-                            tint = Accent,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            DEVELOPER_EMAIL,
-                            color = Accent,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textDecoration = TextDecoration.Underline,
-                            modifier = Modifier.clickable { openEmailComposer(context, DEVELOPER_EMAIL) }
+                            tint = Color(0xFF04211E),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = {
-                                clipboard.setText(AnnotatedString(DEVELOPER_EMAIL))
-                                Toast.makeText(context, "ایمیل برنامه‌نویس کپی شد.", Toast.LENGTH_SHORT).show()
-                            },
-                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            "درباره ما",
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Right
+                        )
+                        Text(
+                            "خاویار واکی • نسخهٔ $APP_VERSION",
+                            fontSize = 11.sp,
+                            color = TextDim,
+                            fontWeight = FontWeight.Normal,
+                            textAlign = TextAlign.Right
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        "«خاویار واکی» یک بی‌سیم و پیام‌رسان محلی روی وای‌فای است؛ بدون سرور، بدون اینترنت و بدون ثبت‌نام. با آن می‌توانی با اطرافیان روی همین شبکه صحبت کنی، پیام بفرستی و تماس گروهی بسازی و خودت انتخاب کنی چه کسانی در تماس باشند.",
+                        modifier = Modifier.fillMaxWidth(),
+                        fontSize = 12.5.sp,
+                        color = TextMain,
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.Right
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF0B2825))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            "برنامه‌نویس",
+                            modifier = Modifier.fillMaxWidth(),
+                            fontSize = 10.5.sp,
+                            color = TextDim,
+                            textAlign = TextAlign.Right
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            DEVELOPER_NAME,
+                            modifier = Modifier.fillMaxWidth(),
+                            fontSize = 14.sp,
+                            color = TextMain,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Right
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "ایمیل برنامه‌نویس",
+                            modifier = Modifier.fillMaxWidth(),
+                            fontSize = 11.sp,
+                            color = TextDim,
+                            textAlign = TextAlign.Right
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.Rounded.ContentCopy,
+                                Icons.Rounded.Email,
                                 contentDescription = null,
                                 tint = Accent,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(17.dp)
                             )
-                            Spacer(Modifier.width(5.dp))
-                            Text("کپی ایمیل", color = Accent, fontSize = 12.sp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                DEVELOPER_EMAIL,
+                                color = Accent,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textDecoration = TextDecoration.Underline,
+                                textAlign = TextAlign.Right,
+                                modifier = Modifier.clickable { openEmailComposer(context, DEVELOPER_EMAIL) }
+                            )
                         }
-                        Spacer(Modifier.width(16.dp))
-                        TextButton(
-                            onClick = { openEmailComposer(context, DEVELOPER_EMAIL) },
-                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Rounded.Send,
-                                contentDescription = null,
-                                tint = Accent,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text("ارسال ایمیل", color = Accent, fontSize = 12.sp)
+                            TextButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(DEVELOPER_EMAIL))
+                                    Toast.makeText(context, "ایمیل برنامه‌نویس کپی شد.", Toast.LENGTH_SHORT).show()
+                                },
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ContentCopy,
+                                    contentDescription = null,
+                                    tint = Accent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text("کپی ایمیل", color = Accent, fontSize = 12.sp)
+                            }
+                            Spacer(Modifier.width(16.dp))
+                            TextButton(
+                                onClick = { openEmailComposer(context, DEVELOPER_EMAIL) },
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = null,
+                                    tint = Accent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text("ارسال ایمیل", color = Accent, fontSize = 12.sp)
+                            }
                         }
                     }
                 }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) {
+                    Text("بستن", color = Accent, fontWeight = FontWeight.Bold)
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("بستن", color = Accent, fontWeight = FontWeight.Bold)
-            }
-        }
-    )
+        )
+    }
 }
 
 private fun openEmailComposer(context: android.content.Context, email: String) {
