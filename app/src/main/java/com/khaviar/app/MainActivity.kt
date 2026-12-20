@@ -186,6 +186,9 @@ fun KhaviarApp() {
     var chatOpen by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var call by remember { mutableStateOf<CallState?>(null) }
+    var showCallPicker by remember { mutableStateOf(false) }
+    var showEditCallMembers by remember { mutableStateOf(false) }
     var pendingTalk by remember { mutableStateOf(false) }
     var micGranted by remember {
         mutableStateOf(
@@ -229,6 +232,7 @@ fun KhaviarApp() {
             onAmplitude = { amplitude = it },
             onTalkingChanged = { transmitting = it },
             onBusyChanged = { busy = it },
+            onCallChanged = { call = it },
             onStatus = { status = it }
         )
     }
@@ -248,10 +252,38 @@ fun KhaviarApp() {
         }
     }
 
+    LaunchedEffect(call) {
+        if (call == null) {
+            showEditCallMembers = false
+        }
+    }
+
     // Reading `tick` re-evaluates Wi-Fi state once a second.
     val wifi = remember(tick) { isOnWifi(context) }
 
-    BackHandler(enabled = chatOpen) { chatOpen = false }
+    val activeCall = call
+    BackHandler(enabled = activeCall != null) {
+        // A group call stays active until the user explicitly leaves or ends it.
+    }
+    BackHandler(enabled = activeCall == null && chatOpen) { chatOpen = false }
+
+    val handleTalkStart: () -> Boolean = {
+        if (!micGranted) {
+            pendingTalk = true
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            false
+        } else {
+            val started = walkie?.startTalking() == true
+            if (!started && walkie?.isBusy() == true) {
+                status = if (activeCall != null) {
+                    "الان یکی از اعضای تماس صحبت می‌کند؛ کمی صبر کن."
+                } else {
+                    "الان یکی از اطرافیان صحبت می‌کند؛ کمی صبر کن."
+                }
+            }
+            started
+        }
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
@@ -279,6 +311,20 @@ fun KhaviarApp() {
                             joined = true
                         }
                     }
+                )
+            } else if (activeCall != null && !activeCall.incoming) {
+                CallScreen(
+                    call = activeCall,
+                    transmitting = transmitting,
+                    busy = busy,
+                    amplitude = amplitude,
+                    micGranted = micGranted,
+                    status = status,
+                    onTalkStart = handleTalkStart,
+                    onTalkStop = { walkie?.stopTalking() },
+                    onEditMembers = { showEditCallMembers = true },
+                    onLeave = { walkie?.leaveCall() },
+                    onRequestMic = requestMic
                 )
             } else if (chatOpen) {
                 ChatScreen(
@@ -309,23 +355,12 @@ fun KhaviarApp() {
                         chatOpen = true
                         unread = 0
                     },
-                    onTalkStart = {
-                        if (!micGranted) {
-                            pendingTalk = true
-                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            false
-                        } else {
-                            val started = walkie?.startTalking() == true
-                            if (!started && walkie?.isBusy() == true) {
-                                status = "الان یکی از اطرافیان صحبت می‌کند؛ کمی صبر کن."
-                            }
-                            started
-                        }
-                    },
+                    onTalkStart = handleTalkStart,
                     onTalkStop = { walkie?.stopTalking() },
                     onRequestMic = requestMic,
                     onProfile = { showProfile = true },
-                    onAbout = { showAbout = true }
+                    onAbout = { showAbout = true },
+                    onGroupCall = { showCallPicker = true }
                 )
             }
         }
@@ -358,6 +393,9 @@ fun KhaviarApp() {
                     messages = emptyList()
                     unread = 0
                     chatOpen = false
+                    call = null
+                    showCallPicker = false
+                    showEditCallMembers = false
                     status = ""
                 }
             )
@@ -365,6 +403,57 @@ fun KhaviarApp() {
 
         if (showAbout) {
             AboutDialog(onDismiss = { showAbout = false })
+        }
+
+        if (showCallPicker && activeCall == null) {
+            MemberSelectionDialog(
+                title = "شروع تماس گروهی",
+                subtitle = "فقط کسانی که انتخاب می‌کنی دعوت می‌شوند و صدای تماس را می‌شنوند.",
+                candidates = peers,
+                initialSelected = emptySet(),
+                confirmLabel = "دعوت و شروع تماس",
+                onDismiss = { showCallPicker = false },
+                onConfirm = { selected ->
+                    if (walkie?.startGroupCall(selected) == true) {
+                        showCallPicker = false
+                    } else {
+                        status = "حداقل یکی از اطرافیان آنلاین را انتخاب کن."
+                    }
+                }
+            )
+        }
+
+        if (showEditCallMembers && activeCall != null && activeCall.isHost) {
+            val callMembers = activeCall.members
+            val candidates = remember(callMembers, peers) {
+                val inCall = callMembers.filter { !it.isSelf }.map { NearPeer(it.id, it.name) }
+                val known = inCall.map { it.id }.toSet()
+                inCall + peers.filter { it.id !in known }
+            }
+            MemberSelectionDialog(
+                title = "ویرایش اعضای تماس",
+                subtitle = "اعضای انتخاب‌نشده از تماس حذف می‌شوند و افراد تازه انتخاب‌شده دعوت می‌شوند.",
+                candidates = candidates,
+                initialSelected = callMembers.filter { !it.isSelf }.map { it.id }.toSet(),
+                confirmLabel = "ذخیرهٔ اعضا",
+                onDismiss = { showEditCallMembers = false },
+                onConfirm = { selected ->
+                    if (walkie?.updateCallMembers(selected) == true) {
+                        status = "اعضای تماس به‌روز شد."
+                    } else {
+                        status = "تغییری در اعضای تماس ایجاد نشد."
+                    }
+                    showEditCallMembers = false
+                }
+            )
+        }
+
+        if (activeCall != null && activeCall.incoming) {
+            IncomingCallDialog(
+                call = activeCall,
+                onAccept = { walkie?.acceptCall() },
+                onDecline = { walkie?.declineCall() }
+            )
         }
     }
 }
@@ -516,7 +605,8 @@ private fun WalkieScreen(
     onTalkStop: () -> Unit,
     onRequestMic: () -> Unit,
     onProfile: () -> Unit,
-    onAbout: () -> Unit
+    onAbout: () -> Unit,
+    onGroupCall: () -> Unit
 ) {
     Column(
         Modifier
@@ -530,6 +620,9 @@ private fun WalkieScreen(
 
         Spacer(Modifier.height(18.dp))
         NearbyCard(peers = peers, speaking = speaking, wifi = wifi)
+
+        Spacer(Modifier.height(12.dp))
+        GroupCallBar(peerCount = peers.size, onGroupCall = onGroupCall)
 
         if (!micGranted) {
             Spacer(Modifier.height(14.dp))
@@ -750,6 +843,61 @@ private fun NearbyCard(peers: List<NearPeer>, speaking: Set<String>, wifi: Boole
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GroupCallBar(peerCount: Int, onGroupCall: () -> Unit) {
+    val enabled = peerCount > 0
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(CardBg)
+            .border(
+                1.dp,
+                Accent.copy(alpha = if (enabled) 0.32f else 0.1f),
+                RoundedCornerShape(18.dp)
+            )
+            .clickable(enabled = enabled, onClick = onGroupCall)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(AccentSoft.copy(alpha = 0.65f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.Groups,
+                contentDescription = null,
+                tint = if (enabled) Accent else TextDim,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "تماس گروهی",
+                color = if (enabled) TextMain else TextDim,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (enabled) "خودت انتخاب کن چه کسانی در تماس باشند"
+                else "برای شروع، باید حداقل یک نفر آنلاین باشد",
+                color = TextDim,
+                fontSize = 11.sp
+            )
+        }
+        Icon(
+            Icons.Rounded.Call,
+            contentDescription = null,
+            tint = if (enabled) Accent else TextDim.copy(alpha = 0.4f),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -975,6 +1123,614 @@ private fun TalkButton(
             }
         }
     }
+}
+
+@Composable
+private fun CallScreen(
+    call: CallState,
+    transmitting: Boolean,
+    busy: Boolean,
+    amplitude: Float,
+    micGranted: Boolean,
+    status: String,
+    onTalkStart: () -> Boolean,
+    onTalkStop: () -> Unit,
+    onEditMembers: () -> Unit,
+    onLeave: () -> Unit,
+    onRequestMic: () -> Unit
+) {
+    val canTalk = call.canTalk
+    val speaker = call.speaking.firstOrNull()
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Accent, AccentDeep))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Groups,
+                    contentDescription = null,
+                    tint = Color(0xFF04211E),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "تماس گروهی",
+                    color = TextMain,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (call.isHost) "تو میزبان این تماس هستی"
+                    else "میزبان: ${call.hostName}",
+                    color = TextDim,
+                    fontSize = 11.5.sp
+                )
+            }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(AccentSoft.copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    "${call.joinedCount} نفر حاضر",
+                    color = Accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(CardBg)
+                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Text(
+                "اعضای تماس",
+                color = TextMain,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "فقط اعضای حاضر صدای هم را می‌شنوند.",
+                color = TextDim,
+                fontSize = 10.5.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            call.members.forEach { member ->
+                val isSpeaking = member.name in call.speaking && !member.isSelf
+                CallMemberRow(
+                    member = member,
+                    speaking = isSpeaking,
+                    transmitting = transmitting && member.isSelf
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+
+        if (!micGranted) {
+            Spacer(Modifier.height(12.dp))
+            MicPermissionCard(onRequestMic)
+        }
+
+        if (canTalk) {
+            TalkButton(
+                transmitting = transmitting,
+                busy = busy,
+                onStart = onTalkStart,
+                onStop = onTalkStop
+            )
+
+            if (transmitting) {
+                LinearProgressIndicator(
+                    progress = { amplitude },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 30.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = Coral,
+                    trackColor = AccentSoft.copy(alpha = 0.4f)
+                )
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .height(270.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                val transition = rememberInfiniteTransition(label = "call-wait")
+                val pulse by transition.animateFloat(
+                    initialValue = 0.35f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
+                    label = "callWaitPulse"
+                )
+                Box(
+                    Modifier
+                        .size(92.dp)
+                        .clip(CircleShape)
+                        .background(AccentSoft.copy(alpha = 0.45f * pulse)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Call,
+                        contentDescription = null,
+                        tint = Accent.copy(alpha = pulse),
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    if (call.invitedCount > 0) "در انتظار پذیرش دعوت‌شدگان…"
+                    else "در انتظار پیوستن اعضای دیگر…",
+                    color = TextMain,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "وقتی دست‌کم یک نفر دیگر به تماس بپیوندد، می‌توانی صحبت کنی.",
+                    color = TextDim,
+                    fontSize = 11.5.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            when {
+                transmitting -> "صدای تو فقط برای اعضای همین تماس پخش می‌شود…"
+                busy && speaker != null -> "«$speaker» در حال صحبت است…"
+                canTalk -> "دکمه را نگه دار و حرف بزن؛ رها کن تا ارسال شود."
+                call.invitedCount > 0 -> "دعوت‌شدگان باید دعوت را بپذیرند تا وارد تماس شوند."
+                else -> "فقط اعضای انتخاب‌شده در این تماس هستند."
+            },
+            modifier = Modifier.fillMaxWidth(),
+            fontSize = 13.sp,
+            color = when {
+                transmitting -> Coral
+                busy -> Accent
+                else -> TextDim
+            },
+            textAlign = TextAlign.Center
+        )
+
+        if (status.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                status,
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 12.sp,
+                color = Accent,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (call.isHost) {
+                Button(
+                    onClick = onEditMembers,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AccentSoft,
+                        contentColor = TextMain
+                    )
+                ) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("ویرایش اعضا", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Button(
+                onClick = onLeave,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Coral.copy(alpha = 0.18f),
+                    contentColor = Coral
+                )
+            ) {
+                Icon(
+                    Icons.Rounded.CallEnd,
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (call.isHost) "پایان تماس" else "خروج از تماس",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (call.isHost) "پایان تماس، همهٔ اعضا را از تماس خارج می‌کند."
+            else "خروج از تماس، فقط تو را از این تماس خارج می‌کند.",
+            modifier = Modifier.fillMaxWidth(),
+            fontSize = 10.5.sp,
+            color = TextDim.copy(alpha = 0.7f),
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun CallMemberRow(
+    member: CallMember,
+    speaking: Boolean,
+    transmitting: Boolean
+) {
+    val active = speaking || transmitting
+    val joined = member.status == CallMemberStatus.JOINED
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) AccentSoft.copy(alpha = 0.35f) else Color.Transparent)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(
+                    if (joined) Brush.linearGradient(listOf(AccentSoft, Color(0xFF14504B)))
+                    else Brush.linearGradient(listOf(Color(0xFF243B39), Color(0xFF1A2E2C)))
+                )
+                .border(
+                    width = if (active) 2.dp else 1.dp,
+                    color = when {
+                        active -> Coral
+                        joined -> Accent.copy(alpha = 0.5f)
+                        else -> Color.White.copy(alpha = 0.08f)
+                    },
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                member.name.take(1).ifBlank { "؟" },
+                color = if (joined) Accent else TextDim,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    buildString {
+                        append(member.name)
+                        if (member.isSelf) append(" (تو)")
+                    },
+                    color = if (joined) TextMain else TextDim,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (member.isHost) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "میزبان",
+                        color = Accent,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(AccentSoft.copy(alpha = 0.55f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Text(
+                when {
+                    transmitting && member.isSelf -> "در حال صحبت"
+                    speaking -> "در حال صحبت"
+                    joined -> "در تماس"
+                    else -> "در انتظار پذیرش دعوت"
+                },
+                color = when {
+                    active -> Coral
+                    joined -> JoinedGreen
+                    else -> TextDim
+                },
+                fontSize = 10.5.sp
+            )
+        }
+        Box(
+            Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        active -> Coral
+                        joined -> JoinedGreen
+                        else -> Color(0xFFFFB86B)
+                    }
+                )
+        )
+    }
+}
+
+@Composable
+private fun IncomingCallDialog(
+    call: CallState,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { },
+        containerColor = CardBg,
+        titleContentColor = TextMain,
+        textContentColor = TextDim,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Accent, AccentDeep))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Call,
+                        contentDescription = null,
+                        tint = Color(0xFF04211E),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("دعوت به تماس گروهی", fontWeight = FontWeight.Bold)
+                    Text(
+                        "میزبان: ${call.hostName}",
+                        fontSize = 11.5.sp,
+                        color = Accent,
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+            }
+        },
+        text = {
+            Column {
+                Text(
+                    "«${call.hostName}» تو را به یک تماس گروهی دعوت کرده است. اگر بپذیری، صدای تو فقط برای اعضای همین تماس ارسال می‌شود.",
+                    fontSize = 12.5.sp,
+                    color = TextMain,
+                    lineHeight = 20.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "اعضای دعوت‌شده (${call.members.size} نفر):",
+                    fontSize = 11.sp,
+                    color = TextDim
+                )
+                Spacer(Modifier.height(6.dp))
+                call.members.take(6).forEach { member ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (member.status == CallMemberStatus.JOINED) JoinedGreen else Color(0xFFFFB86B))
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            buildString {
+                                append(member.name)
+                                if (member.isHost) append(" (میزبان)")
+                                if (member.isSelf) append(" (تو)")
+                            },
+                            color = TextMain,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (call.members.size > 6) {
+                    Text(
+                        "و ${call.members.size - 6} نفر دیگر",
+                        color = TextDim,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onAccept,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Accent,
+                    contentColor = Color(0xFF04211E)
+                )
+            ) {
+                Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("پذیرفتن", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDecline) {
+                Text("رد کردن", color = Coral, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun MemberSelectionDialog(
+    title: String,
+    subtitle: String,
+    candidates: List<NearPeer>,
+    initialSelected: Set<String>,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (Set<String>) -> Unit
+) {
+    var selected by remember { mutableStateOf(initialSelected) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardBg,
+        titleContentColor = TextMain,
+        textContentColor = TextDim,
+        title = {
+            Column {
+                Text(title, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    subtitle,
+                    fontSize = 11.5.sp,
+                    color = TextDim,
+                    fontWeight = FontWeight.Normal,
+                    lineHeight = 18.sp
+                )
+            }
+        },
+        text = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 330.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (candidates.isEmpty()) {
+                    Text(
+                        "هنوز کسی روی همین وای‌فای پیدا نشده است.",
+                        color = TextDim,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.padding(vertical = 16.dp)
+                    )
+                } else {
+                    candidates.forEach { peer ->
+                        val checked = peer.id in selected
+                        val toggle = {
+                            selected = if (checked) selected - peer.id else selected + peer.id
+                        }
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (checked) AccentSoft.copy(alpha = 0.35f) else Color.Transparent)
+                                .clickable(onClick = toggle)
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { toggle() },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = Accent,
+                                    uncheckedColor = TextDim,
+                                    checkmarkColor = Color(0xFF04211E)
+                                )
+                            )
+                            Box(
+                                Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(AccentSoft, Color(0xFF14504B)))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    peer.name.take(1),
+                                    color = Accent,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                peer.name,
+                                color = TextMain,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (candidates.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "${selected.size} نفر از ${candidates.size} نفر انتخاب شده",
+                        color = TextDim,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(selected) },
+                enabled = selected.isNotEmpty()
+            ) {
+                Text(
+                    confirmLabel,
+                    color = if (selected.isEmpty()) TextDim else Accent,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف", color = TextDim)
+            }
+        }
+    )
 }
 
 @Composable
