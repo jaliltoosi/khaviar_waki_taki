@@ -1,9 +1,12 @@
 package com.khaviar.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -50,8 +54,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
@@ -62,6 +73,8 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -94,12 +107,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -119,6 +135,10 @@ private val AccentSoft = Color(0xFF1A5751)
 private val TextMain = Color(0xFFEAFBF7)
 private val TextDim = Color(0xFF93BFB9)
 private val Coral = Color(0xFFFF7C6B)
+private val JoinedGreen = Color(0xFF3BE08F)
+
+const val DEVELOPER_EMAIL = "sarbazvatan1396@gmail.com"
+const val APP_VERSION = "2.2.0"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -165,6 +185,7 @@ fun KhaviarApp() {
     var unread by remember { mutableIntStateOf(0) }
     var chatOpen by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     var pendingTalk by remember { mutableStateOf(false) }
     var micGranted by remember {
         mutableStateOf(
@@ -246,6 +267,7 @@ fun KhaviarApp() {
                     micGranted = micGranted,
                     status = status,
                     onRequestMic = requestMic,
+                    onAbout = { showAbout = true },
                     onJoin = {
                         val clean = username.trim().replace("|", " ").take(20)
                         if (clean.length < 2) {
@@ -302,7 +324,8 @@ fun KhaviarApp() {
                     },
                     onTalkStop = { walkie?.stopTalking() },
                     onRequestMic = requestMic,
-                    onProfile = { showProfile = true }
+                    onProfile = { showProfile = true },
+                    onAbout = { showAbout = true }
                 )
             }
         }
@@ -311,6 +334,10 @@ fun KhaviarApp() {
             ProfileDialog(
                 username = username,
                 onDismiss = { showProfile = false },
+                onAbout = {
+                    showProfile = false
+                    showAbout = true
+                },
                 onSave = { newName ->
                     val clean = newName.trim().replace("|", " ").take(20)
                     if (clean.length >= 2) {
@@ -335,6 +362,10 @@ fun KhaviarApp() {
                 }
             )
         }
+
+        if (showAbout) {
+            AboutDialog(onDismiss = { showAbout = false })
+        }
     }
 }
 
@@ -348,6 +379,7 @@ private fun LoginScreen(
     micGranted: Boolean,
     status: String,
     onRequestMic: () -> Unit,
+    onAbout: () -> Unit,
     onJoin: () -> Unit
 ) {
     Column(
@@ -456,6 +488,12 @@ private fun LoginScreen(
             color = TextDim.copy(alpha = 0.8f),
             textAlign = TextAlign.Center
         )
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onAbout) {
+            Icon(Icons.Rounded.Info, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("درباره ما", color = Accent, fontSize = 13.sp)
+        }
     }
 }
 
@@ -477,7 +515,8 @@ private fun WalkieScreen(
     onTalkStart: () -> Boolean,
     onTalkStop: () -> Unit,
     onRequestMic: () -> Unit,
-    onProfile: () -> Unit
+    onProfile: () -> Unit,
+    onAbout: () -> Unit
 ) {
     Column(
         Modifier
@@ -562,6 +601,12 @@ private fun WalkieScreen(
             color = TextDim.copy(alpha = 0.65f),
             textAlign = TextAlign.Center
         )
+        Spacer(Modifier.height(2.dp))
+        TextButton(onClick = onAbout) {
+            Icon(Icons.Rounded.Info, contentDescription = null, tint = TextDim, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("درباره ما • نسخهٔ $APP_VERSION", color = TextDim, fontSize = 11.sp)
+        }
         Spacer(Modifier.height(6.dp))
     }
 }
@@ -1171,6 +1216,7 @@ private fun ProfileBar(username: String, onProfile: () -> Unit) {
 private fun ProfileDialog(
     username: String,
     onDismiss: () -> Unit,
+    onAbout: () -> Unit,
     onSave: (String) -> Unit,
     onLeave: () -> Unit
 ) {
@@ -1201,7 +1247,13 @@ private fun ProfileDialog(
                     fontSize = 11.sp,
                     color = TextDim
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
+                TextButton(onClick = onAbout, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Info, contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("درباره ما", color = Accent, fontSize = 13.sp)
+                }
+                Spacer(Modifier.height(2.dp))
                 TextButton(onClick = onLeave, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Logout, contentDescription = null, tint = Coral, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
@@ -1218,6 +1270,134 @@ private fun ProfileDialog(
             TextButton(onClick = onDismiss) { Text("بستن", color = TextDim) }
         }
     )
+}
+
+@Composable
+private fun AboutDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardBg,
+        titleContentColor = TextMain,
+        textContentColor = TextDim,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Accent, AccentDeep))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = null,
+                        tint = Color(0xFF04211E),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("درباره ما", fontWeight = FontWeight.Bold)
+                    Text(
+                        "خاویار واکی • نسخهٔ $APP_VERSION",
+                        fontSize = 11.sp,
+                        color = TextDim,
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+            }
+        },
+        text = {
+            Column {
+                Text(
+                    "«خاویار واکی» یک بی‌سیم و پیام‌رسان محلی روی وای‌فای است؛ بدون سرور، بدون اینترنت و بدون ثبت‌نام. با آن می‌توانی با اطرافیان روی همین شبکه صحبت کنی، پیام بفرستی و تماس گروهی بسازی و خودت انتخاب کنی چه کسانی در تماس باشند.",
+                    fontSize = 12.5.sp,
+                    color = TextMain,
+                    lineHeight = 20.sp
+                )
+                Spacer(Modifier.height(14.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF0B2825))
+                        .padding(12.dp)
+                ) {
+                    Text("برنامه‌نویس", fontSize = 10.5.sp, color = TextDim)
+                    Spacer(Modifier.height(2.dp))
+                    Text("ایمیل برنامه‌نویس", fontSize = 13.sp, color = TextMain, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(7.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.Email,
+                            contentDescription = null,
+                            tint = Accent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            DEVELOPER_EMAIL,
+                            color = Accent,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.clickable { openEmailComposer(context, DEVELOPER_EMAIL) }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(DEVELOPER_EMAIL))
+                                Toast.makeText(context, "ایمیل برنامه‌نویس کپی شد.", Toast.LENGTH_SHORT).show()
+                            },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                tint = Accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text("کپی ایمیل", color = Accent, fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        TextButton(
+                            onClick = { openEmailComposer(context, DEVELOPER_EMAIL) },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Send,
+                                contentDescription = null,
+                                tint = Accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text("ارسال ایمیل", color = Accent, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("بستن", color = Accent, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+private fun openEmailComposer(context: android.content.Context, email: String) {
+    try {
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email"))
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "برنامهٔ ایمیل روی این گوشی پیدا نشد.", Toast.LENGTH_SHORT).show()
+    }
 }
 
 @Composable
